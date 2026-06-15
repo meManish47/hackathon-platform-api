@@ -1,0 +1,266 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  participant
+  judge
+  organizer
+  admin
+}
+
+enum EventStatus {
+  draft
+  open
+  active
+  judging
+  closed
+}
+
+enum RegistrationStatus {
+  pending
+  confirmed
+  cancelled
+  waitlisted
+}
+
+enum ProjectStatus {
+  draft
+  submitted
+  under_review
+  scored
+}
+
+enum MemberRole {
+  leader
+  member
+}
+
+enum AnnouncementPriority {
+  info
+  warning
+  urgent
+}
+
+enum AnnouncementTarget {
+  all
+  participants
+  judges
+  organizers
+}
+
+model User {
+  id               String    @id @default(uuid())
+  email            String    @unique
+  password_hash    String
+  full_name        String
+  username         String    @unique
+  avatar_url       String?
+  bio              String?   @db.VarChar(500)
+  github_url       String?
+  linkedin_url     String?
+  role             UserRole  @default(participant)
+  is_verified      Boolean   @default(false)
+  is_active        Boolean   @default(true)
+  refresh_token    String?
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @updatedAt
+  last_login_at    DateTime?
+
+  // Relations
+  organized_events Event[]          @relation("EventOrganizer")
+  led_teams        Team[]           @relation("TeamLeader")
+  team_memberships TeamMember[]
+  registrations    Registration[]
+  judgments        EventJudge[]     @relation("JudgeEvents")
+  assigned_judges  EventJudge[]     @relation("AssignerEvents")
+  scores           Score[]
+  announcements    Announcement[]
+  read_announcements AnnouncementRead[]
+}
+
+model Event {
+  id                  String      @id @default(uuid())
+  slug                String      @unique
+  title               String
+  description         String
+  banner_url          String?
+  organizer_id        String
+  status              EventStatus @default(draft)
+  max_team_size       Int         @default(4)
+  min_team_size       Int         @default(1)
+  max_registrations   Int?
+  registration_open   DateTime?
+  registration_close  DateTime?
+  event_start         DateTime?
+  event_end           DateTime?
+  submission_deadline DateTime?
+  timezone            String?
+  prize_pool          Json?
+  tags                String[]
+  is_public           Boolean     @default(true)
+  is_active           Boolean     @default(true)
+  is_leaderboard_published Boolean @default(false)
+  created_at          DateTime    @default(now())
+  updated_at          DateTime    @updatedAt
+
+  // Relations
+  organizer     User           @relation("EventOrganizer", fields: [organizer_id], references: [id])
+  teams         Team[]
+  registrations Registration[]
+  projects      Project[]
+  judges        EventJudge[]
+  announcements Announcement[]
+}
+
+model Team {
+  id          String   @id @default(uuid())
+  event_id    String
+  name        String
+  invite_code String   @unique
+  leader_id   String
+  track       String?
+  is_open     Boolean  @default(true)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  // Relations
+  event         Event          @relation(fields: [event_id], references: [id])
+  leader        User           @relation("TeamLeader", fields: [leader_id], references: [id])
+  members       TeamMember[]
+  registrations Registration[]
+  projects      Project[]
+
+  @@unique([event_id, name])
+}
+
+model TeamMember {
+  team_id   String
+  user_id   String
+  role      MemberRole
+  joined_at DateTime   @default(now())
+
+  // Relations
+  team Team @relation(fields: [team_id], references: [id])
+  user User @relation(fields: [user_id], references: [id])
+
+  @@id([team_id, user_id])
+}
+
+model Registration {
+  id                String             @id @default(uuid())
+  event_id          String
+  user_id           String
+  team_id           String?
+  status            RegistrationStatus @default(pending)
+  registration_data Json?
+  registered_at     DateTime           @default(now())
+  confirmed_at      DateTime?
+  cancelled_at      DateTime?
+
+  // Relations
+  event Event @relation(fields: [event_id], references: [id])
+  user  User  @relation(fields: [user_id], references: [id])
+  team  Team? @relation(fields: [team_id], references: [id])
+
+  @@unique([event_id, user_id])
+}
+
+model Project {
+  id           String        @id @default(uuid())
+  event_id     String
+  team_id      String
+  title        String
+  description  String        @db.VarChar(2000)
+  tech_stack   String[]
+  demo_url     String?
+  repo_url     String?
+  deck_url     String?
+  video_url    String?
+  status       ProjectStatus @default(draft)
+  submitted_at DateTime?
+  created_at   DateTime      @default(now())
+  updated_at   DateTime      @updatedAt
+
+  // Relations
+  event Event   @relation(fields: [event_id], references: [id])
+  team  Team    @relation(fields: [team_id], references: [id])
+  scores Score[]
+
+  @@unique([event_id, team_id])
+  @@index([event_id])
+  @@index([event_id, submitted_at])
+}
+
+model EventJudge {
+  id          String   @id @default(uuid())
+  event_id    String
+  judge_id    String
+  track       String?
+  assigned_at DateTime @default(now())
+  assigned_by String
+
+  // Relations
+  event    Event @relation(fields: [event_id], references: [id])
+  judge    User  @relation("JudgeEvents", fields: [judge_id], references: [id])
+  assigner User  @relation("AssignerEvents", fields: [assigned_by], references: [id])
+
+  @@unique([event_id, judge_id])
+}
+
+model Score {
+  id           String   @id @default(uuid())
+  project_id   String
+  judge_id     String
+  innovation   Float
+  technical    Float
+  impact       Float
+  presentation Float
+  total        Float
+  comments     String?
+  submitted_at DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  // Relations
+  project Project @relation(fields: [project_id], references: [id])
+  judge   User    @relation(fields: [judge_id], references: [id])
+
+  @@unique([project_id, judge_id])
+  @@index([project_id])
+}
+
+model Announcement {
+  id           String               @id @default(uuid())
+  event_id     String
+  author_id    String
+  title        String
+  body         String
+  priority     AnnouncementPriority @default(info)
+  target       AnnouncementTarget   @default(all)
+  is_published Boolean              @default(false)
+  published_at DateTime?
+  created_at   DateTime             @default(now())
+  updated_at   DateTime             @updatedAt
+
+  // Relations
+  event  Event              @relation(fields: [event_id], references: [id])
+  author User               @relation(fields: [author_id], references: [id])
+  reads  AnnouncementRead[]
+}
+
+model AnnouncementRead {
+  announcement_id String
+  user_id         String
+  read_at         DateTime @default(now())
+
+  // Relations
+  announcement Announcement @relation(fields: [announcement_id], references: [id])
+  user         User         @relation(fields: [user_id], references: [id])
+
+  @@id([announcement_id, user_id])
+}
