@@ -1,4 +1,3 @@
-version: '3.8'
 
 services:
   postgres:
@@ -8,7 +7,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: hackathon_db
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -42,7 +41,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    command: /bin/sh -c "npx prisma migrate dev --name init && npx prisma migrate deploy && npm run dev"
+    command: /bin/sh -c "npx prisma migrate deploy && npm start"
     volumes:
       - .:/usr/src/app
       - /usr/src/app/node_modules
